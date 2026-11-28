@@ -821,6 +821,30 @@ bool VVDecImpl::isNalUnitSlice( vvdecNalType t )
       || t == VVC_NAL_UNIT_CODED_SLICE_GDR;
 }
 
+#if ENABLE_SIMD_OPT && defined( TARGET_SIMD_X86 )
+#  if defined( __i386__ ) && !defined( __SSE2__ )
+#    define COPYCOMP_SSE2_TARGET        __attribute__( ( target( "sse2" ) ) )
+#    define COPYCOMP_SSE2_RUNTIME_CHECK 1
+#  else
+#    define COPYCOMP_SSE2_TARGET
+#    define COPYCOMP_SSE2_RUNTIME_CHECK 0
+#  endif
+
+static COPYCOMP_SSE2_TARGET unsigned int copyCompShortToChar_SSE2( const unsigned char* pucSrc,
+                                                                   unsigned char*       pucDest,
+                                                                   unsigned int         uiWidth )
+{
+  unsigned int x;
+  for( x = 0; x < ( uiWidth & ~15 ); x += 16 )
+  {
+    const __m128i a = _mm_loadu_si128( (const __m128i*) &pucSrc[x * 2] );
+    const __m128i b = _mm_loadu_si128( (const __m128i*) &pucSrc[x * 2 + 16] );
+    _mm_storeu_si128( (__m128i*) &pucDest[x], _mm_packus_epi16( a, b ) );
+  }
+  return x;
+}
+#endif   // ENABLE_SIMD_OPT && defined( TARGET_SIMD_X86 )
+
 int VVDecImpl::copyComp( const unsigned char* pucSrc,
                          unsigned char*       pucDest,
                          unsigned int         uiWidth,
@@ -851,16 +875,17 @@ int VVDecImpl::copyComp( const unsigned char* pucSrc,
       {
         CHECKD( iStrideDest > iStrideSrc, "copyComp only supports narrowing conversions" );
         // shift short->char
+#if ENABLE_SIMD_OPT && defined( TARGET_SIMD_X86 )
+        const bool useSSE2 = !COPYCOMP_SSE2_RUNTIME_CHECK || read_x86_extension_flags() > x86_simd::SCALAR;
+#endif   // ENABLE_SIMD_OPT && defined( TARGET_SIMD_X86 )
         for( unsigned int y=0; y < uiHeight; y++ )
         {
           unsigned int x = 0;
 
 #if ENABLE_SIMD_OPT && defined( TARGET_SIMD_X86 )
-          for( x = 0; x < ( uiWidth & ~15 ); x += 16 )
+          if( useSSE2 )
           {
-            const __m128i a = _mm_loadu_si128( (__m128i*) &pucSrc[x * 2] );
-            const __m128i b = _mm_loadu_si128( (__m128i*) &pucSrc[x * 2 + 16] );
-            _mm_storeu_si128( (__m128i*) &pucDest[x], _mm_packus_epi16( a, b ) );
+            x = copyCompShortToChar_SSE2( pucSrc, pucDest, uiWidth );
           }
 #endif   // ENABLE_SIMD_OPT && defined( TARGET_SIMD_X86 )
 
