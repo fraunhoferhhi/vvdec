@@ -147,6 +147,7 @@ int VVDecImpl::init( const vvdecParams& params, vvdecCreateBufferCallback create
 
     // initialize decoder class
     m_cDecLib->setDecodedPictureHashSEIEnabled( (int) params.verifyPictureHash );
+    m_cDecLib->setFilmGrainSeedEnabled( params.filmGrainSynthesis );
 //    if (!m_outputDecodedSEIMessagesFilename.empty())
 //    {
 //      std::ostream &os=m_seiMessageFileStream.is_open() ? m_seiMessageFileStream : std::cout;
@@ -901,7 +902,7 @@ void VVDecImpl::xUpdateFGC( vvdecSEI* s )
   m_filmGrainCharacteristicsState = sei->filmGrainCharacteristicsPersistenceFlag ? FgcPersist : FgcDontPersist;
 }
 
-void VVDecImpl::xAddGrain( vvdecFrame* frame )
+void VVDecImpl::xAddGrain( vvdecFrame* frame, uint32_t seed )
 {
   if( m_filmGrainCharacteristicsState == FgcNone )
   {
@@ -910,7 +911,7 @@ void VVDecImpl::xAddGrain( vvdecFrame* frame )
 
   m_filmGrainSynth->setDepth( frame->bitDepth );
   m_filmGrainSynth->setColorFormat( frame->colorFormat );
-  m_filmGrainSynth->prepareBlockSeeds( frame->planes[0].width, frame->planes[0].height );
+  m_filmGrainSynth->prepareBlockSeeds( frame->planes[0].width, frame->planes[0].height, seed );
 
   struct GrainTaskData
   {
@@ -1206,7 +1207,7 @@ int VVDecImpl::xAddPicture( Picture* pcPic )
   // Grain synthesis
   if( m_enableFilmGrain && m_filmGrainCharacteristicsState != FgcNone )
   {
-    xAddGrain( &cFrame );
+    xAddGrain( &cFrame, pcPic->grainSeed );
   }
 
   m_rcFrameList.emplace_back( cFrame, bCreateStorage ? nullptr : pcPic );
