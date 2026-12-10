@@ -202,6 +202,8 @@ static void IntraPredHorVerPdpc_neon( Pel* pDst, const ptrdiff_t dstStride, cons
   const int numWeighted = std::min( 3 << scale, width );
   CHECKD( numWeighted > 32, "PDPC weights do not fit" );
 
+  // wL << 9, at most 32 << 9 = 16384, which fits the signed 16 bit operand of vqrdmulh
+  // (vqrdmulh( d, wL << 9 ) = ( d * wL * 512 + 16384 ) >> 15 = ( d * wL + 32 ) >> 6)
   int16_t weights[32];
   for( int x = 0; x < 32; x++ )
   {
