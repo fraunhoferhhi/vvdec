@@ -52,6 +52,8 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include <arm_neon.h>
 
+#include "sum_neon.h"
+
 namespace vvdec
 {
 
@@ -210,17 +212,15 @@ static void IntraPredHorVerPdpc_neon( Pel* pDst, const ptrdiff_t dstStride, cons
 
   if( width == 4 )
   {
-    const int16x4_t vref = vld1_s16( ref );
-    const int16x4_t vw   = vld1_s16( weights );
-    const int16x4_t vmin = vdup_n_s16( clpRng.min() );
-    const int16x4_t vmax = vdup_n_s16( clpRng.max() );
+    const uint16x4_t vref = vreinterpret_u16_s16( vld1_s16( ref ) );
+    const int16x4_t  vw   = vld1_s16( weights );
+    const uint16x4_t vmax = vdup_n_u16( ( uint16_t )clpRng.max() );
 
     for( int y = 0; y < height; y++ )
     {
-      const int16x4_t diff = vdup_n_s16( ( int16_t )( refSide[y + 1] - topLeft ) );
-      int16x4_t       val  = vadd_s16( vref, vqrdmulh_s16( diff, vw ) );
-                      val  = vmin_s16( vmax_s16( val, vmin ), vmax );
-      vst1_s16( pDst + y * dstStride, val );
+      const int16x4_t  diff = vdup_n_s16( ( int16_t )( refSide[y + 1] - topLeft ) );
+      const uint16x4_t val  = vmin_u16( vvdec_vsqadd_u16( vref, vqrdmulh_s16( diff, vw ) ), vmax );
+      vst1_s16( pDst + y * dstStride, vreinterpret_s16_u16( val ) );
     }
     return;
   }
@@ -229,8 +229,7 @@ static void IntraPredHorVerPdpc_neon( Pel* pDst, const ptrdiff_t dstStride, cons
 
   const int weightedEnd = ( numWeighted + 7 ) & ~7;
 
-  const int16x8_t vmin = vdupq_n_s16( clpRng.min() );
-  const int16x8_t vmax = vdupq_n_s16( clpRng.max() );
+  const uint16x8_t vmax = vdupq_n_u16( ( uint16_t )clpRng.max() );
 
   for( int y = 0; y < height; y++ )
   {
@@ -239,10 +238,9 @@ static void IntraPredHorVerPdpc_neon( Pel* pDst, const ptrdiff_t dstStride, cons
 
     for( int x = 0; x < weightedEnd; x += 8 )
     {
-      int16x8_t val = vld1q_s16( &ref[x] );
-                val = vaddq_s16( val, vqrdmulhq_s16( diff, vld1q_s16( &weights[x] ) ) );
-                val = vminq_s16( vmaxq_s16( val, vmin ), vmax );
-      vst1q_s16( &line[x], val );
+      const uint16x8_t vref = vreinterpretq_u16_s16( vld1q_s16( &ref[x] ) );
+      const uint16x8_t val  = vminq_u16( vvdec_vsqaddq_u16( vref, vqrdmulhq_s16( diff, vld1q_s16( &weights[x] ) ) ), vmax );
+      vst1q_s16( &line[x], vreinterpretq_s16_u16( val ) );
     }
 
     if( weightedEnd < width )
