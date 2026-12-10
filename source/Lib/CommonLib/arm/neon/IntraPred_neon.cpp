@@ -52,6 +52,8 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include <arm_neon.h>
 
+#include "sum_neon.h"
+
 namespace vvdec
 {
 
@@ -193,6 +195,63 @@ static void IntraPredAngleCore_neon( int16_t* pDstBuf, const ptrdiff_t dstStride
   }
 }
 
+// Pure vertical prediction with PDPC, see IntraPredHorVerPdpcCore().
+static void IntraPredHorVerPdpc_neon( Pel* pDst, const ptrdiff_t dstStride, const Pel* refMain, const Pel* refSide,
+                                       const int width, const int height, const int scale, const Pel topLeft, const ClpRng& clpRng )
+{
+  const int numWeighted = std::min( 3 << scale, width );
+  CHECKD( numWeighted > 32, "PDPC weights do not fit" );
+
+  // wL << 9, at most 32 << 9 = 16384, which fits the signed 16 bit operand of vqrdmulh
+  // (vqrdmulh( d, wL << 9 ) = ( d * wL * 512 + 16384 ) >> 15 = ( d * wL + 32 ) >> 6)
+  int16_t weights[32];
+  for( int x = 0; x < 32; x++ )
+  {
+    weights[x] = ( int16_t )( ( 32 >> std::min( 31, ( x << 1 ) >> scale ) ) << 9 );
+  }
+
+  const Pel* ref = refMain + 1;
+
+  if( width == 4 )
+  {
+    const uint16x4_t vref = vreinterpret_u16_s16( vld1_s16( ref ) );
+    const int16x4_t  vw   = vld1_s16( weights );
+    const uint16x4_t vmax = vdup_n_u16( ( uint16_t )clpRng.max() );
+
+    for( int y = 0; y < height; y++ )
+    {
+      const int16x4_t  diff = vdup_n_s16( ( int16_t )( refSide[y + 1] - topLeft ) );
+      const uint16x4_t val  = vmin_u16( vvdec_vsqadd_u16( vref, vqrdmulh_s16( diff, vw ) ), vmax );
+      vst1_s16( pDst + y * dstStride, vreinterpret_s16_u16( val ) );
+    }
+    return;
+  }
+
+  CHECKD( width & 7, "unsupported block width" );
+
+  const int weightedEnd = ( numWeighted + 7 ) & ~7;
+
+  const uint16x8_t vmax = vdupq_n_u16( ( uint16_t )clpRng.max() );
+
+  for( int y = 0; y < height; y++ )
+  {
+    const int16x8_t diff = vdupq_n_s16( ( int16_t )( refSide[y + 1] - topLeft ) );
+    Pel*            line = pDst + y * dstStride;
+
+    for( int x = 0; x < weightedEnd; x += 8 )
+    {
+      const uint16x8_t vref = vreinterpretq_u16_s16( vld1q_s16( &ref[x] ) );
+      const uint16x8_t val  = vminq_u16( vvdec_vsqaddq_u16( vref, vqrdmulhq_s16( diff, vld1q_s16( &weights[x] ) ) ), vmax );
+      vst1q_s16( &line[x], vreinterpretq_s16_u16( val ) );
+    }
+
+    if( weightedEnd < width )
+    {
+      memcpy( &line[weightedEnd], &ref[weightedEnd], ( width - weightedEnd ) * sizeof( Pel ) );
+    }
+  }
+}
+
 template<>
 void IntraPrediction::_initIntraPredictionARM<NEON>()
 {
@@ -200,6 +259,7 @@ void IntraPrediction::_initIntraPredictionARM<NEON>()
   IntraPredAngleChroma8 = IntraPredAngleChroma_neon<8>;
   IntraPredAngleCore4   = IntraPredAngleCore_neon<4>;
   IntraPredAngleCore8   = IntraPredAngleCore_neon<8>;
+  IntraPredHorVerPdpc   = IntraPredHorVerPdpc_neon;
 }
 
 } // namespace vvdec
