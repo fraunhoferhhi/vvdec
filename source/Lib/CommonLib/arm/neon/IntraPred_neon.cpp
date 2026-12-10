@@ -200,8 +200,8 @@ static void IntraPredHorVerPdpc_neon( Pel* pDst, const ptrdiff_t dstStride, cons
   const int numWeighted = std::min( 3 << scale, width );
   CHECKD( numWeighted > 32, "PDPC weights do not fit" );
 
-  int16_t weights[32] = { 0 };
-  for( int x = 0; x < numWeighted; x++ )
+  int16_t weights[32];
+  for( int x = 0; x < 32; x++ )
   {
     weights[x] = ( int16_t )( ( 32 >> std::min( 31, ( x << 1 ) >> scale ) ) << 9 );
   }
