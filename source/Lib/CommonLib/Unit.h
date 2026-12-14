@@ -549,6 +549,7 @@ typedef UnitTraverser<const TransformUnit>  cTUTraverser;
 
 #include <memory>
 #include <mutex>
+#include <new>
 
 namespace vvdec {
 
@@ -588,7 +589,12 @@ public:
     if( m_cacheChunks.empty() )
     {
       l.unlock();
-      return ( T* ) malloc( DYN_CACHE_CHUNK_SIZE * sizeof( T ) );
+      T* chunk = ( T* ) malloc( DYN_CACHE_CHUNK_SIZE * sizeof( T ) );
+      if( !chunk )
+      {
+        throw std::bad_alloc();
+      }
+      return chunk;
     }
     else
     {
@@ -689,7 +695,15 @@ public:
     {
       T* chunk = m_chunkCache->get();
 
-      m_cache.push_back( chunk );
+      try
+      {
+        m_cache.push_back( chunk );
+      }
+      catch( ... )
+      {
+        free( chunk );
+        throw;
+      }
 
       ret = &chunk[0];
       m_lastIdx = 1;
