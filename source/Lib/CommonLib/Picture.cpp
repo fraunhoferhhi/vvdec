@@ -303,8 +303,10 @@ Slice* Picture::allocateNewSlice( Slice** pilot )
 {
   if( pilot )
   {
+    // allocate the next pilot first: if the allocation throws, the picture must not own the current pilot yet
+    std::unique_ptr<Slice> nextPilot( new Slice );
     slices.push_back( *pilot );
-    *pilot = new Slice;
+    *pilot = nextPilot.release();
     if( slices.size() >= 2 )
     {
       ( *pilot )->copySliceInfo( slices[slices.size() - 2] );
