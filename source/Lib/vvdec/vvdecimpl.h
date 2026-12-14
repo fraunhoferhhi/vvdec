@@ -155,7 +155,7 @@ public:
 
   int getNumberOfErrorsPictureHashSEI( );
 
-  int setAndRetErrorMsg( int Ret, std::string errString = "" );
+  int setAndRetErrorMsg( int Ret, const char* errString = nullptr ) noexcept;
 
   const char* getDecoderInfo();
 
@@ -163,6 +163,22 @@ public:
   auto catchExceptions( MembFunc fn, Args... args );
 
   static const char* getErrorMsg( int nRet );
+
+  // Sets the error strings in an exception handler. It must not throw, because the handlers run when the
+  // C API functions return. If an allocation fails, the strings stay empty.
+  void setExceptionStrings( const char* errorString, const char* additionalPrefix, const char* additionalText ) noexcept
+  {
+    try
+    {
+      m_cErrorString           = errorString;
+      m_cAdditionalErrorString = std::string( additionalPrefix ) + additionalText;
+    }
+    catch( ... )
+    {
+      m_cErrorString.clear();
+      m_cAdditionalErrorString.clear();
+    }
+  }
   static const char* getVersionNumber();
 
   static vvdecNalType getNalUnitType       ( vvdecAccessUnit& accessUnit );
@@ -250,36 +266,31 @@ inline auto VVDecImpl::catchExceptions( MembFunc fn, Args... args )
   }
   catch( UnsupportedFeatureException& e )
   {
-    m_cErrorString           = "unsupported feature exception";
-    m_cAdditionalErrorString = std::string( "caught exception for unsupported feature: " ) + e.what();
+    setExceptionStrings( "unsupported feature exception", "caught exception for unsupported feature: ", e.what() );
     m_eState                 = INTERNAL_STATE_NOT_SUPPORTED;
     return returnErrOrNullptr( VVDEC_ERR_NOT_SUPPORTED );
   }
   catch( Exception& e )
   {
-    m_cErrorString           = "decoder exception";
-    m_cAdditionalErrorString = std::string( "caught decoder exception: " ) + e.what();
+    setExceptionStrings( "decoder exception", "caught decoder exception: ", e.what() );
     m_eState                 = INTERNAL_STATE_RESTART_REQUIRED;
     return returnErrOrNullptr( VVDEC_ERR_RESTART_REQUIRED );
   }
   catch( std::overflow_error& e )
   {
-    m_cErrorString           = "overflow exception";
-    m_cAdditionalErrorString = std::string( "caught overflow exception: " ) + e.what();
+    setExceptionStrings( "overflow exception", "caught overflow exception: ", e.what() );
     m_eState                 = INTERNAL_STATE_RESTART_REQUIRED;
     return returnErrOrNullptr( VVDEC_ERR_RESTART_REQUIRED );
   }
   catch( std::exception& e )
   {
-    m_cErrorString           = "unknown exception";
-    m_cAdditionalErrorString = std::string( "caught unknown exception: " ) + e.what();
+    setExceptionStrings( "unknown exception", "caught unknown exception: ", e.what() );
     m_eState                 = INTERNAL_STATE_RESTART_REQUIRED;
     return returnErrOrNullptr( VVDEC_ERR_RESTART_REQUIRED );
   }
   catch( ... )
   {
-    m_cErrorString           = "unknown exception";
-    m_cAdditionalErrorString = "no details available";
+    setExceptionStrings( "unknown exception", "no details available", "" );
     m_eState                 = INTERNAL_STATE_RESTART_REQUIRED;
     return returnErrOrNullptr( VVDEC_ERR_RESTART_REQUIRED );
   }
