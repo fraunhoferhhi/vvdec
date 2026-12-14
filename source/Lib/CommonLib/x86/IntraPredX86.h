@@ -1498,7 +1498,9 @@ void GetLumaRecPixel420CollocatedSIMD( const int width, const int height, const 
 // the luma columns -3..0 of two rows, one per 64 bit half
 static ALWAYS_INLINE __m128i loadLumaLeftColumns( const Pel* const row0, const Pel* const row1 )
 {
-  return _mm_unpacklo_epi64( _mm_loadl_epi64( (const __m128i*) row0 ), _mm_loadl_epi64( (const __m128i*) row1 ) );
+  // clear lane 3 (column 0): it has weight 0 and may be uninitialised
+  const __m128i vCols = _mm_unpacklo_epi64( _mm_loadl_epi64( (const __m128i*) row0 ), _mm_loadl_epi64( (const __m128i*) row1 ) );
+  return _mm_and_si128( vCols, _mm_setr_epi16( -1, -1, -1, 0, -1, -1, -1, 0 ) );
 }
 
 template<X86_VEXT vext>
