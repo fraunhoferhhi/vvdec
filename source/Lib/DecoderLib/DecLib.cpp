@@ -114,9 +114,8 @@ DecLib::DecLib()
 
 void DecLib::create( int numDecThreads, int parserFrameDelay, const UserAllocator& userAllocator, ErrHandlingFlags errHandlingFlags )
 {
-  // run constructor again to ensure all variables, especially in DecLibParser have been reset
-  this->~DecLib();
-  new( this ) DecLib;
+  // VVDecImpl::init() calls create() only on a newly constructed DecLib, so there is nothing to reset. Running the
+  // constructor again in place left a destroyed object behind when it threw, which ~VVDecImpl then destroyed again.
 
   if( numDecThreads < 0 )
   {

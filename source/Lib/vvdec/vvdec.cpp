@@ -194,7 +194,15 @@ VVDEC_DECL vvdecDecoder* vvdec_decoder_open( vvdecParams *params)
     return nullptr;
   }
 
-  vvdec::VVDecImpl* decCtx = new vvdec::VVDecImpl();
+  vvdec::VVDecImpl* decCtx = nullptr;
+  try
+  {
+    decCtx = new vvdec::VVDecImpl();
+  }
+  catch( ... )
+  {
+    // no exception may leave the C API; the members of VVDecImpl may allocate in their constructors
+  }
   if (!decCtx)
   {
     vvdec::msg( vvdec::ERROR, "cannot allocate memory for VVdeC decoder\n" );
@@ -225,7 +233,15 @@ VVDEC_DECL vvdecDecoder* vvdec_decoder_open_with_allocator( vvdecParams *params,
     return nullptr;
   }
 
-  vvdec::VVDecImpl* decCtx = new vvdec::VVDecImpl();
+  vvdec::VVDecImpl* decCtx = nullptr;
+  try
+  {
+    decCtx = new vvdec::VVDecImpl();
+  }
+  catch( ... )
+  {
+    // no exception may leave the C API; the members of VVDecImpl may allocate in their constructors
+  }
   if (!decCtx)
   {
     vvdec::msg( vvdec::ERROR, "cannot allocate memory for VVdeC decoder\n" );
