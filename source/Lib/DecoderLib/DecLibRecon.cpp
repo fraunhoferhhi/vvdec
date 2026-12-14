@@ -59,6 +59,8 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "CommonLib/dtrace_next.h"
 #include "CommonLib/dtrace_buffer.h"
 
+#include <new>
+
 namespace vvdec
 {
 
@@ -499,22 +501,36 @@ void DecLibRecon::decompressPicture( Picture* pcPic )
   const size_t _maxNumDmvrMvs = pcv->num8x8CtuBlks * pcv->sizeInCtus;
   if( _maxNumDmvrMvs != m_dmvrMvCacheSize )
   {
-    if( m_dmvrMvCache ) free( m_dmvrMvCache );
-    m_dmvrMvCacheSize = _maxNumDmvrMvs;
+    // set the size only after a successful allocation, so that a failure is retried and nothing is freed twice
+    free( m_dmvrMvCache );
+    m_dmvrMvCache     = nullptr;
+    m_dmvrMvCacheSize = 0;
     m_dmvrMvCache     = ( Mv* ) malloc( sizeof( Mv ) * _maxNumDmvrMvs );
+    if( !m_dmvrMvCache )
+    {
+      throw std::bad_alloc();
+    }
+    m_dmvrMvCacheSize = _maxNumDmvrMvs;
   }
 
   pcPic->cs->m_dmvrMvCache = m_dmvrMvCache;
 
-  if( m_num4x4Elements != cs.pcv->num4x4CtuBlks * cs.pcv->sizeInCtus )
+  const ptrdiff_t num4x4Elements = cs.pcv->num4x4CtuBlks * cs.pcv->sizeInCtus;
+  if( m_num4x4Elements != num4x4Elements )
   {
-    if( m_loopFilterParam ) free( m_loopFilterParam );
-    if( m_motionInfo      ) free( m_motionInfo );
+    free( m_loopFilterParam );
+    free( m_motionInfo );
+    m_loopFilterParam = nullptr;
+    m_motionInfo      = nullptr;
+    m_num4x4Elements  = 0;
 
-    m_num4x4Elements = cs.pcv->num4x4CtuBlks * cs.pcv->sizeInCtus;
-
-    m_loopFilterParam = ( LoopFilterParam* ) malloc( sizeof( LoopFilterParam ) * m_num4x4Elements * 2 );
-    m_motionInfo      = ( MotionInfo* )      malloc( sizeof( MotionInfo      ) * m_num4x4Elements );
+    m_loopFilterParam = ( LoopFilterParam* ) malloc( sizeof( LoopFilterParam ) * num4x4Elements * 2 );
+    m_motionInfo      = ( MotionInfo* )      malloc( sizeof( MotionInfo      ) * num4x4Elements );
+    if( !m_loopFilterParam || !m_motionInfo )
+    {
+      throw std::bad_alloc();
+    }
+    m_num4x4Elements = num4x4Elements;
   }
   // finished
 

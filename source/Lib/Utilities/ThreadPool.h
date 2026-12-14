@@ -516,6 +516,8 @@ public:
   }
 
   bool processTasksOnMainThread();
+  // wakes the threads that paused because all of them were waiting
+  void wakeThreads() { m_poolPause.unpauseIfPaused( m_poolPause.acquireLock() ); }
   void checkAndThrowThreadPoolException();
 
   void shutdown( bool block );
