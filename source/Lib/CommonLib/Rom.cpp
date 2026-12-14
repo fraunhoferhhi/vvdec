@@ -78,11 +78,9 @@ TimeProfiler2D *g_timeProfiler = nullptr;
 //! \ingroup CommonLib
 //! \{
 
-std::atomic_bool romInitialized(0);
-
 MsgLevel g_verbosity = VERBOSE;
 void    *g_context = nullptr;
-std::function<void( void*, int, const char*, va_list )> g_msgFnc = default_msgFnc;
+std::atomic<MsgFnc> g_msgFnc{ default_msgFnc };
 
 const char* nalUnitTypeToString(NalUnitType type)
 {
@@ -198,7 +196,7 @@ const uint16_t g_log2SbbSize[MAX_LOG2_TU_SIZE_PLUS_ONE][MAX_LOG2_TU_SIZE_PLUS_ON
 };
 
 // initialize ROM variables
-void initROM()
+static void fillROM()
 {
 #if !( ENABLE_SIMD_LOG2 && defined( TARGET_SIMD_X86 ) )
   int c;
@@ -232,13 +230,6 @@ void initROM()
   //     to them into each class/function that needs them.
   //  B: For really const values just precalculate them all and put them intot a header
   //     to include everywhere where needed.
-  bool expected = false;
-
-  if( !romInitialized.compare_exchange_strong( expected, true ) )
-  {
-    return;
-  }
-
   //const SizeIndexInfoLog2 &sizeInfo = g_sizeIdxInfo;
 
   // initialize scan orders
@@ -356,14 +347,16 @@ void initROM()
   initGeoTemplate();
 }
 
+// Several decoders can be opened at once: the first fills the tables, the others wait for them
+void initROM()
+{
+  static std::once_flag filled;
+  std::call_once( filled, fillROM );
+}
+
 void destroyROM()
 {
   //dont deinitialize ROM, since it has no allocations, can be reused as is
-  //romInitialized--;
-  //if (romInitialized > 0)
-  //{
-  //  return;
-  //}
 }
 
 // ====================================================================================================================

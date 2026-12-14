@@ -52,7 +52,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <limits>
 #include <cmath>   // needed for std::log2()
 #include <cstdarg>
-#include <functional>
+#include <atomic>
 #include <mutex>
 
 #if defined( __x86_64__ ) || defined( _M_X64 ) || defined( __i386__ ) || defined( __i386 ) || defined( _M_IX86 )
@@ -422,18 +422,22 @@ static void default_msgFnc( void *, int level, const char* fmt, va_list args )
 
 extern MsgLevel g_verbosity;
 extern void    *g_context;
-extern std::function<void( void*, int, const char*, va_list )> g_msgFnc;
+
+// All decoders share the callback, and one can set it while others log: an atomic pointer, read once per message
+typedef void ( *MsgFnc )( void*, int, const char*, va_list );
+extern std::atomic<MsgFnc> g_msgFnc;
 
 
 static inline void msg( MsgLevel level, const char* fmt, ... )
 {
-  if ( vvdec::g_msgFnc && vvdec::g_verbosity >= level )
+  const MsgFnc msgFnc = vvdec::g_msgFnc;
+  if ( msgFnc && vvdec::g_verbosity >= level )
   {
     static std::mutex _msgMutex;
     std::unique_lock<std::mutex> _lock( _msgMutex );
     va_list args;
     va_start( args, fmt );
-    vvdec::g_msgFnc( vvdec::g_context, level, fmt, args );
+    msgFnc( vvdec::g_context, level, fmt, args );
     va_end( args );
   }
 }
