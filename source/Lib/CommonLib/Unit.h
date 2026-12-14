@@ -647,14 +647,22 @@ public:
     return std::unique_ptr<T[]>( new T[size] );
   }
 
-  // Takes back an array that was returned by get(). An array of an outdated size is freed instead.
+  // Takes back an array that was returned by get(). An array of an outdated size is freed instead, and so is an
+  // array that does not fit into the cache because the cache cannot grow.
   void cache( std::unique_ptr<T[]> array, size_t size )
   {
     std::unique_lock<std::mutex> l( m_mutex );
 
     if( size == m_arraySize )
     {
-      m_arrays.push_back( std::move( array ) );
+      try
+      {
+        m_arrays.push_back( std::move( array ) );
+      }
+      catch( std::bad_alloc& )
+      {
+        // the callers have already given up the array, so it is freed here
+      }
     }
   }
 };

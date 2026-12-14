@@ -357,8 +357,9 @@ void CodingStructure::releaseChromaCuMaps()
     CtuData& ctuData = m_ctuData[i];
     if( ctuData.cuPtr[CH_C] != ctuData.cuPtr[CH_L] )
     {
-      m_chromaCuMapCache->cache( std::unique_ptr<CodingUnit*[]>( ctuData.cuPtr[CH_C] ), m_chromaCuMapSize );
+      std::unique_ptr<CodingUnit*[]> chromaCuMap( ctuData.cuPtr[CH_C] );
       ctuData.cuPtr[CH_C] = ctuData.cuPtr[CH_L];
+      m_chromaCuMapCache->cache( std::move( chromaCuMap ), m_chromaCuMapSize );
     }
   }
 }
