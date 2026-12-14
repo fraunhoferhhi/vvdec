@@ -1417,6 +1417,7 @@ void DecLibParser::prepareUnavailablePicture( bool isLost, const PPS* pps, int i
 #endif
 
   cFillPic->fillGrey( sps );
+  cFillPic->progress = Picture::finished;   // generated pictures never go through finishPicture()
 
   if( m_pocRandomAccess == MAX_INT )
   {
