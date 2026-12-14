@@ -482,7 +482,16 @@ public:
         {
           if( counter )
           {
-            counter->operator++();
+            try
+            {
+              counter->operator++();
+            }
+            catch( ... )
+            {
+              // operator++ rethrows the exception of a failed task of this counter; free the slot again
+              t.state = FREE;
+              throw;
+            }
           }
 
           t.func       = (TaskFunc)func;
