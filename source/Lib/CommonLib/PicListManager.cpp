@@ -44,6 +44,8 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include "Picture.h"
 
+#include <memory>
+
 #ifndef DEBUG_PIC_ORDER
 #  define DEBUG_PIC_ORDER 0
 #endif
@@ -146,17 +148,18 @@ Picture* PicListManager::getNewPicBuffer( const SPS& sps, const PPS& pps, const 
 
   if( m_cPicList.size() < (uint32_t)iMaxRefPicNum + m_parseFrameDelay )
   {
-    pcPic = new Picture();
-    pcPic->create( sps.getChromaFormatIdc(),
-                   Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
-                   sps.getMaxCUWidth(),
-                   picMargin,
-                   layerId,
-                   userAllocator );
-    pcPic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
-    m_cPicList.push_back( pcPic );
+    // the list owns the picture only after push_back() succeeded
+    std::unique_ptr<Picture> newPic( new Picture() );
+    newPic->create( sps.getChromaFormatIdc(),
+                    Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
+                    sps.getMaxCUWidth(),
+                    picMargin,
+                    layerId,
+                    userAllocator );
+    newPic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
+    m_cPicList.push_back( newPic.get() );
 
-    return pcPic;
+    return newPic.release();
   }
 
   for( PicList::iterator itPic = m_cPicList.begin(); itPic != m_cPicList.end(); ++itPic )
@@ -169,14 +172,7 @@ Picture* PicListManager::getNewPicBuffer( const SPS& sps, const PPS& pps, const 
 
     if ( externAllocator )
     {
-      pic->destroy();
-      pic->create( sps.getChromaFormatIdc(),
-                   Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
-                   sps.getMaxCUWidth(),
-                   picMargin,
-                   layerId,
-                   userAllocator );
-      pic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
+      recreatePicture( pic, sps, pps, picMargin, layerId, userAllocator );
       pic->resetForUse( layerId );
     }
 
@@ -196,17 +192,18 @@ Picture* PicListManager::getNewPicBuffer( const SPS& sps, const PPS& pps, const 
   if( !pcPic )
   {
     // There is no room for this picture, either because of faulty encoder or dropped NAL. Extend the buffer.
-    pcPic = new Picture();
-    pcPic->create( sps.getChromaFormatIdc(),
-                   Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
-                   sps.getMaxCUWidth(),
-                   picMargin,
-                   layerId,
-                   userAllocator );
-    pcPic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
-    m_cPicList.push_back( pcPic );
+    // the list owns the picture only after push_back() succeeded
+    std::unique_ptr<Picture> newPic( new Picture() );
+    newPic->create( sps.getChromaFormatIdc(),
+                    Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
+                    sps.getMaxCUWidth(),
+                    picMargin,
+                    layerId,
+                    userAllocator );
+    newPic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
+    m_cPicList.push_back( newPic.get() );
 
-    return pcPic;
+    return newPic.release();
   }
 
   if( pcPic->lumaSize() != Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() )
@@ -217,20 +214,40 @@ Picture* PicListManager::getNewPicBuffer( const SPS& sps, const PPS& pps, const 
       || pcPic->margin != picMargin
   )
   {
-    pcPic->destroy();
-    pcPic->create( sps.getChromaFormatIdc(),
-                   Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
-                   sps.getMaxCUWidth(),
-                   picMargin,
-                   layerId,
-                   userAllocator );
+    recreatePicture( pcPic, sps, pps, picMargin, layerId, userAllocator );
   }
-  // a reused picture may come from an SPS without wrap-around
-  pcPic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
+  else
+  {
+    // a reused picture may come from an SPS without wrap-around
+    pcPic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
+  }
 
   pcPic->resetForUse( layerId );
 
   return pcPic;
+}
+
+// Frees the buffers of a reused picture and allocates them for the new parameters.
+void PicListManager::recreatePicture( Picture* pic, const SPS& sps, const PPS& pps, const unsigned int picMargin, const int layerId, UserAllocator* userAllocator )
+{
+  pic->destroy();
+  try
+  {
+    pic->create( sps.getChromaFormatIdc(),
+                 Size( pps.getPicWidthInLumaSamples(), pps.getPicHeightInLumaSamples() ),
+                 sps.getMaxCUWidth(),
+                 picMargin,
+                 layerId,
+                 userAllocator );
+    pic->createWrapAroundBuf( sps.getUseWrapAround(), sps.getMaxCUWidth() );
+  }
+  catch( ... )
+  {
+    // a destroyed picture has no CodingStructure and must not be reused, so drop it from the list
+    m_cPicList.remove( pic );
+    delete pic;
+    throw;
+  }
 }
 
 void PicListManager::markUnusedPicturesReusable()

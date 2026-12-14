@@ -317,7 +317,9 @@ Slice* Picture::allocateNewSlice( Slice** pilot )
   }
   else
   {
-    slices.push_back( new Slice );
+    std::unique_ptr<Slice> newSlice( new Slice );
+    slices.push_back( newSlice.get() );
+    newSlice.release();
     if( slices.size() >= 2 )
     {
       slices.back()->copySliceInfo( slices[slices.size() - 2] );
