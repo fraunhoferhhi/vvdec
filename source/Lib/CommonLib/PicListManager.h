@@ -68,6 +68,8 @@ private:
   bool                               m_firstOutputPic = true;
   std::unordered_set<const Picture*> m_allRefPics;
 
+  void recreatePicture( Picture* pic, const SPS& sps, const PPS& pps, const unsigned int picMargin, const int layerId, UserAllocator* userAllocator );
+
 public:
   PicListManager() = default;
   ~PicListManager() { deleteBuffers(); }

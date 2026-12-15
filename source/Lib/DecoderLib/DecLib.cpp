@@ -114,9 +114,8 @@ DecLib::DecLib()
 
 void DecLib::create( int numDecThreads, int parserFrameDelay, const UserAllocator& userAllocator, ErrHandlingFlags errHandlingFlags )
 {
-  // run constructor again to ensure all variables, especially in DecLibParser have been reset
-  this->~DecLib();
-  new( this ) DecLib;
+  // VVDecImpl::init() calls create() only on a newly constructed DecLib, so there is nothing to reset. Running the
+  // constructor again in place left a destroyed object behind when it threw, which ~VVDecImpl then destroyed again.
 
   if( numDecThreads < 0 )
   {
@@ -628,6 +627,20 @@ void DecLib::reconPicture( Picture* pcPic )
   {
     pcPic->reconDone.setException( std::current_exception() );
     pcPic->error = true;
+    // the CTU tasks queued before the failure can wait for tasks that were never queued: let them end
+    pcPic->m_ctuTaskCounter.setException( std::current_exception() );
+
+    if( m_decodeThreadPool->numThreads() == 0 )
+    {
+      // Without worker threads only the main thread runs the tasks that decompressPicture() queued before it failed.
+      // Run them now: the next picture can wait for them (borderExtPic() -> waitForAllTasks()) before it runs any task.
+      m_decodeThreadPool->processTasksOnMainThread();
+    }
+    else
+    {
+      // the workers may all be paused, and no later task may come to wake them (last picture before a flush)
+      m_decodeThreadPool->wakeThreads();
+    }
   }
 
   if( donePic )

@@ -703,15 +703,16 @@ const char* VVDecImpl::getErrorMsg( int nRet )
   return vvdecErrorMsg[12];
 }
 
-int VVDecImpl::setAndRetErrorMsg( int iRet, std::string errString  )
+int VVDecImpl::setAndRetErrorMsg( int iRet, const char* errString ) noexcept
 {
-  if( !errString.empty() )
+  try
   {
-    m_cErrorString = errString;
+    m_cErrorString = ( errString && errString[0] ) ? errString : getErrorMsg( iRet );
   }
-  else
+  catch( ... )
   {
-    m_cErrorString = getErrorMsg(iRet);
+    // called from the C API outside catchExceptions(), so a failed allocation must not throw
+    m_cErrorString.clear();
   }
   return iRet;
 }
