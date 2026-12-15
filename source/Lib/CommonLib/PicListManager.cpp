@@ -261,8 +261,7 @@ void PicListManager::markUnusedPicturesReusable()
   // remove stillReferenced flag from all others
   for( auto& pic: m_cPicList )
   {
-    if( pic->progress < Picture::finished                                   // only unmark pictures up to the first unfinished pic
-        && !( pic->progress == Picture::reconstructed && pic->wasLost ) )   // unless that is not a filled-in lost picture
+    if( pic->progress < Picture::finished )   // only unmark pictures up to the first unfinished pic
     {
       break;
     }
