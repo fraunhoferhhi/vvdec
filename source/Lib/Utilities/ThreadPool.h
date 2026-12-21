@@ -482,7 +482,16 @@ public:
         {
           if( counter )
           {
-            counter->operator++();
+            try
+            {
+              counter->operator++();
+            }
+            catch( ... )
+            {
+              // operator++ rethrows the exception of a failed task of this counter; free the slot again
+              t.state = FREE;
+              throw;
+            }
           }
 
           t.func       = (TaskFunc)func;
@@ -516,6 +525,8 @@ public:
   }
 
   bool processTasksOnMainThread();
+  // wakes the threads that paused because all of them were waiting
+  void wakeThreads() { m_poolPause.unpauseIfPaused( m_poolPause.acquireLock() ); }
   void checkAndThrowThreadPoolException();
 
   void shutdown( bool block );

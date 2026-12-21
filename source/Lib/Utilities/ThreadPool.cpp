@@ -404,7 +404,16 @@ bool ThreadPool::bypassTaskQueue( TaskFunc func, void* param, WaitCounter* count
   }
   catch( ... )
   {
-    handleTaskException( std::current_exception(), done, counter, nullptr );
+    // the counter is only incremented when a task is queued, so unlike handleTaskException() this must not decrement it
+    const std::exception_ptr e = std::current_exception();
+    if( done != nullptr )
+    {
+      done->setException( e );
+    }
+    if( counter != nullptr )
+    {
+      counter->setException( e );
+    }
   }
 
   // direct execution of the task failed

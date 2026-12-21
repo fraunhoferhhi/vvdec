@@ -43,6 +43,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "vvdecimpl.h"
 
 #include <stdio.h>
+#include <new>
 
 #include "vvdec/version.h"
 
@@ -193,7 +194,15 @@ VVDEC_DECL vvdecDecoder* vvdec_decoder_open( vvdecParams *params)
     return nullptr;
   }
 
-  vvdec::VVDecImpl* decCtx = new vvdec::VVDecImpl();
+  vvdec::VVDecImpl* decCtx = nullptr;
+  try
+  {
+    decCtx = new vvdec::VVDecImpl();
+  }
+  catch( ... )
+  {
+    // no exception may leave the C API; the members of VVDecImpl may allocate in their constructors
+  }
   if (!decCtx)
   {
     vvdec::msg( vvdec::ERROR, "cannot allocate memory for VVdeC decoder\n" );
@@ -224,7 +233,15 @@ VVDEC_DECL vvdecDecoder* vvdec_decoder_open_with_allocator( vvdecParams *params,
     return nullptr;
   }
 
-  vvdec::VVDecImpl* decCtx = new vvdec::VVDecImpl();
+  vvdec::VVDecImpl* decCtx = nullptr;
+  try
+  {
+    decCtx = new vvdec::VVDecImpl();
+  }
+  catch( ... )
+  {
+    // no exception may leave the C API; the members of VVDecImpl may allocate in their constructors
+  }
   if (!decCtx)
   {
     vvdec::msg( vvdec::ERROR, "cannot allocate memory for VVdeC decoder\n" );
@@ -398,7 +415,7 @@ VVDEC_DECL bool vvdec_is_nal_unit_slice( vvdecNalType t )
   return vvdec::VVDecImpl::isNalUnitSlice(t);
 }
 
-VVDEC_DECL int vvdec_set_tracing( const char *file, const char *rule )
+static int setTracing( const char *file, const char *rule )
 {
   std::string sTracingFile = file;
   std::string sTracingRule = rule;
@@ -431,6 +448,23 @@ VVDEC_DECL int vvdec_set_tracing( const char *file, const char *rule )
   else
     return VVDEC_ERR_INITIALIZE;
 #endif
+}
+
+VVDEC_DECL int vvdec_set_tracing( const char *file, const char *rule )
+{
+  // no exception may leave the C API
+  try
+  {
+    return setTracing( file, rule );
+  }
+  catch( std::bad_alloc& )
+  {
+    return VVDEC_ERR_ALLOCATE;
+  }
+  catch( ... )
+  {
+    return VVDEC_ERR_UNSPECIFIED;
+  }
 }
 
 VVDEC_NAMESPACE_END
