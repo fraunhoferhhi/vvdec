@@ -29,6 +29,8 @@ target_include_directories( ${EXE_NAME}
     "${VVDEC_LIB_DIR}"
     "${VVDEC_LIB_DIR}/CommonLib"
     "${VVDEC_LIB_DIR}/CommonLib/x86"
+    "${VVDEC_LIB_DIR}/libmd5"
+    "../../source/App/vvdecapp"
 )
 target_include_directories( ${EXE_NAME}
    SYSTEM PRIVATE
