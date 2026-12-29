@@ -60,6 +60,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "FilmGrain/FilmGrain.h"
 #include "FilmGrain/FilmGrainImplARM.h"
 #include "FilmGrain/FilmGrainImplX86.h"
+#include "vvdecHelper.h"
 
 using namespace vvdec;
 
@@ -3848,6 +3849,75 @@ static bool test_FilmGrainChromaFormats()
   return passed;
 }
 
+static bool test_InterlacedOutput()
+{
+  static constexpr unsigned width  = 8;
+  static constexpr unsigned height = 4;
+  static constexpr unsigned stride = 16;
+
+  std::vector<uint16_t> samples( stride * ( height + 1 ) );
+  InputGenerator<uint16_t> inp_gen{ 10, /*is_signed=*/false };
+  std::generate( samples.begin(), samples.end(), inp_gen );
+
+  vvdecFrame frame{};
+  frame.numPlanes   = 1;
+  frame.width       = width;
+  frame.height      = height;
+  frame.bitDepth    = 10;
+  frame.frameFormat = VVDEC_FF_PROGRESSIVE;
+  frame.colorFormat = VVDEC_CF_YUV400_PLANAR;
+
+  frame.planes[0].ptr            = reinterpret_cast<unsigned char*>( samples.data() );
+  frame.planes[0].width          = width;
+  frame.planes[0].height         = height;
+  frame.planes[0].stride         = stride * sizeof( uint16_t );
+  frame.planes[0].bytesPerSample = sizeof( uint16_t );
+
+  // the top field consists of the even lines of the frame and the bottom field of the odd lines
+  vvdecFrame top = frame;
+  top.frameFormat      = VVDEC_FF_TOP_FIELD;
+  top.height           = height / 2;
+  top.planes[0].height = height / 2;
+  top.planes[0].stride = 2 * frame.planes[0].stride;
+
+  vvdecFrame bot = top;
+  bot.frameFormat    = VVDEC_FF_BOT_FIELD;
+  bot.planes[0].ptr += frame.planes[0].stride;
+
+  bool passed = true;
+  for( const bool topFirst : { true, false } )
+  {
+    vvdecFrame first  = topFirst ? top : bot;
+    vvdecFrame second = topFirst ? bot : top;
+    second.sequenceNumber = 1;
+    const std::string context = topFirst ? " top field first" : " bottom field first";
+
+    for( const bool pyuv : { false, true } )
+    {
+      std::ostringstream ref, opt;
+      writeYUVToFile( &ref, &frame, false, pyuv );
+      writeYUVToFileInterlaced( &opt, &first, &second, false, pyuv );
+      if( ref.str() != opt.str() )
+      {
+        std::cerr << "failed: InterlacedOutput" << ( pyuv ? " pyuv" : " yuv" ) << context << "\n";
+        passed = false;
+      }
+    }
+
+    std::ostringstream ref, opt;
+    ref << "YUV4MPEG2 W8 H4 F50:1 " << ( topFirst ? "It" : "Ib" ) << " Cmono10\nFRAME\n";
+    writeYUVToFile( &ref, &frame, false, false );
+    writeYUVToFileInterlaced( &opt, &first, &second, true, false );
+    if( ref.str() != opt.str() )
+    {
+      std::cerr << "failed: InterlacedOutput y4m" << context << "\n";
+      passed = false;
+    }
+  }
+
+  return passed;
+}
+
 struct UnitTestEntry
 {
   std::string name;
@@ -3872,6 +3942,7 @@ static const UnitTestEntry test_suites[] = {
     { "GetLumaRecPixel420Collocated", test_GetLumaRecPixel420Collocated },
     { "GetLumaRecPixel420Left", test_GetLumaRecPixel420Left },
 #endif
+    { "InterlacedOutput", test_InterlacedOutput },
 #if ENABLE_SIMD_OPT_INTRAPRED
     { "IntraPredAngleChroma", test_IntraPredAngleChroma },
     { "IntraPredAngleCore", test_IntraPredAngleCore },

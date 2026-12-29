@@ -53,6 +53,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <iostream>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 #include "vvdec/vvdec.h"
 
@@ -131,7 +132,7 @@ static int _writeComponentToFile( std::ostream *f, vvdecPlane *plane, vvdecPlane
          {
            for (uint32_t x = 0; x < uiWidth; x+=4)
            {
-            iTemp = (((int64_t)p[x+0])<<0) + (((int64_t)p[x+1])<<10) + (((int64_t)p[x+2])<<20) + (((int64_t)p[x+3])<<30);
+            iTemp = (((int64_t)p2[x+0])<<0) + (((int64_t)p2[x+1])<<10) + (((int64_t)p2[x+2])<<20) + (((int64_t)p2[x+3])<<30);
             buf[0] = (iTemp >> 0  ) & 0xff;
             buf[1] = (iTemp >> 8  ) & 0xff;
             buf[2] = (iTemp >> 16 ) & 0xff;
@@ -469,8 +470,11 @@ static int writeY4MHeader( std::ostream *f, vvdecFrame *frame )
       }
     }
 
-    const char *interlacedMode = (frame->frameFormat == VVDEC_FF_TOP_FIELD || frame->frameFormat == VVDEC_FF_BOT_FIELD) ? " Im" : " Ip";
-    cssHeader << "YUV4MPEG2 W" << frame->width << " H" << frame->height << " F" << frameRate << ":" << frameScale << interlacedMode << " C" << cf << bdepth << "\n";
+    const char *interlacedMode = (frame->frameFormat == VVDEC_FF_TOP_FIELD) ? " It"
+                               : (frame->frameFormat == VVDEC_FF_BOT_FIELD) ? " Ib" : " Ip";
+    // two fields are written as one frame
+    const uint32_t height = (frame->frameFormat == VVDEC_FF_PROGRESSIVE) ? frame->height : 2 * frame->height;
+    cssHeader << "YUV4MPEG2 W" << frame->width << " H" << height << " F" << frameRate << ":" << frameScale << interlacedMode << " C" << cf << bdepth << "\n";
   }
 
   cssHeader << "FRAME\n";
@@ -540,6 +544,12 @@ static int writeYUVToFileInterlaced( std::ostream *f, vvdecFrame *topField, vvde
   if ( y4mFormat )
   {
     writeY4MHeader( f, topField );
+  }
+
+  // the fields are passed in output order, but the top field always contains the even lines
+  if( topField->frameFormat == VVDEC_FF_BOT_FIELD )
+  {
+    std::swap( topField, botField );
   }
 
   for( c = 0; c < topField->numPlanes; c++ )
