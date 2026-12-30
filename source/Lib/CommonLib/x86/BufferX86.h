@@ -1840,7 +1840,7 @@ void sampleRateConvSIMD_4tap( const std::pair<int, int> scalingRatio,
         vsrc3 = _mm_loadu_si64( (const __m128i*) & src[3][0] );
       }
 
-      __m128i vflt = _mm_loadu_si128( (const __m128i*) f );
+      __m128i vflt = _mm_loadu_si64( (const __m128i*) f );
       vflt = _mm_unpacklo_epi64( vflt, vflt );
 
       __m128i vres0 = _mm_madd_epi16( _mm_unpacklo_epi64( vsrc0, vsrc1 ), vflt );
@@ -1879,7 +1879,7 @@ void sampleRateConvSIMD_4tap( const std::pair<int, int> scalingRatio,
       const TFilterCoeff* f = filterVer + frac * filterLength;
 
       __m128i vflt;
-      vflt = _mm_cvtepi16_epi32( _mm_loadu_si128( (const __m128i*)  f ) );
+      vflt = _mm_cvtepi16_epi32( _mm_loadu_si64( (const __m128i*)  f ) );
 
       __m128i vsrc0, vsrc1, vsrc2, vsrc3;
 

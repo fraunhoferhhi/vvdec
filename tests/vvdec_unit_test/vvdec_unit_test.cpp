@@ -60,6 +60,7 @@ POSSIBILITY OF SUCH DAMAGE.
 #include "FilmGrain/FilmGrain.h"
 #include "FilmGrain/FilmGrainImplARM.h"
 #include "FilmGrain/FilmGrainImplX86.h"
+#include "vvdec/vvdecimpl.h"
 
 using namespace vvdec;
 
@@ -2030,6 +2031,44 @@ static bool check_fillN_MotionInfo( PelBufferOps* ref, PelBufferOps* opt, unsign
   return passed;
 }
 
+static bool check_sampleRateConv( PelBufferOps* ref, PelBufferOps* opt, unsigned num_cases )
+{
+  static constexpr int bd = 10;
+  InputGenerator<Pel>  inp_gen{ bd, /*is_signed=*/false };
+  DimensionGenerator   dim;
+  bool passed = true;
+
+  for( const bool luma : { true, false } )
+  {
+    std::ostringstream sstm_test;
+    sstm_test << "PelBufferOps::sampleRateConv luma=" << luma;
+    std::cout << "Testing " << sstm_test.str() << std::endl;
+
+    for( unsigned n = 0; n < num_cases; n++ )
+    {
+      const int w  = dim.get( 8, 64 );
+      const int h  = dim.get( 8, 64 );
+      const int dw = dim.get( w, 2 * w );
+      const int dh = dim.get( h, 2 * h );
+      const std::pair<int, int> ratio{ ( ( w << SCALE_RATIO_BITS ) + dw / 2 ) / dw, ( ( h << SCALE_RATIO_BITS ) + dh / 2 ) / dh };
+      const std::pair<int, int> compScale{ luma ? 0 : 1, luma ? 0 : 1 };
+
+      std::vector<Pel> src( w * h ), dstRef( dw * dh ), dstOpt( dw * dh );
+      std::generate( src.begin(), src.end(), inp_gen );
+
+      ref->sampleRateConv( ratio, compScale, src.data(), w, w, h, 0, 0, dstRef.data(), dw, dw, dh, 0, 0, bd, luma, luma, luma );
+      opt->sampleRateConv( ratio, compScale, src.data(), w, w, h, 0, 0, dstOpt.data(), dw, dw, dh, 0, 0, bd, luma, luma, luma );
+
+      sstm_test << " " << w << "x" << h << "->" << dw << "x" << dh;
+      passed = compare_values_2d( sstm_test.str(), dstRef.data(), dstOpt.data(), dh, dw ) && passed;
+      sstm_test.str( luma ? "PelBufferOps::sampleRateConv luma=1" : "PelBufferOps::sampleRateConv luma=0" );
+      sstm_test.seekp( 0, std::ios::end );
+    }
+  }
+
+  return passed;
+}
+
 static bool test_PelBufferOps()
 {
   PelBufferOps ref;
@@ -2052,10 +2091,45 @@ static bool test_PelBufferOps()
   passed = check_applyLut( &ref, &opt, num_cases ) && passed;
   passed = check_copyBuffer( &ref, &opt, num_cases ) && passed;
   passed = check_fillN_MotionInfo( &ref, &opt, num_cases ) && passed;
+  passed = check_sampleRateConv( &ref, &opt, num_cases ) && passed;
 
   return passed;
 }
 #endif // ENABLE_SIMD_OPT_BUFFER
+
+static bool test_RescalePlane()
+{
+  static constexpr int w = 20, h = 12, dw = 40, dh = 24, pad = 4;
+
+  InputGenerator<uint8_t> inp_gen{ 8, /*is_signed=*/false };
+  std::vector<uint8_t> src8( ( w + pad ) * h ), dst8( ( dw + pad ) * dh );
+  std::generate( src8.begin(), src8.end(), inp_gen );
+  std::vector<Pel> src16( src8.begin(), src8.end() ), dst16( ( dw + pad ) * dh );
+
+  auto plane = []( void* ptr, unsigned width, unsigned height, unsigned bytes )
+  {
+    vvdecPlane p{};
+    p.ptr            = static_cast<unsigned char*>( ptr );
+    p.width          = width;
+    p.height         = height;
+    p.stride         = ( width + pad ) * bytes;
+    p.bytesPerSample = bytes;
+    return p;
+  };
+
+  bool passed = true;
+  for( int comp = 0; comp < 2; comp++ )
+  {
+    std::cout << "Testing rescalePlane 8 bit comp=" << comp << std::endl;
+    vvdecPlane d8  = plane( dst8.data(), dw, dh, 1 );
+    vvdecPlane d16 = plane( dst16.data(), dw, dh, 2 );
+    rescalePlane( plane( src16.data(), w, h, 2 ), d16, comp, VVDEC_CF_YUV420_PLANAR, 8, true, false );
+    rescalePlane( plane( src8.data(), w, h, 1 ), d8, comp, VVDEC_CF_YUV420_PLANAR, 8, true, false );
+    const std::vector<Pel> res( dst8.begin(), dst8.end() );
+    passed = compare_values_2d( "rescalePlane", dst16.data(), res.data(), dh, dw + pad ) && passed;
+  }
+  return passed;
+}
 
 #if ENABLE_SIMD_OPT_INTER
 template<typename G>
@@ -3901,6 +3975,7 @@ static const UnitTestEntry test_suites[] = {
 #if ENABLE_SIMD_OPT_DIST
     { "RdCost", test_RdCost },
 #endif
+    { "RescalePlane", test_RescalePlane },
 #if ENABLE_SIMD_OPT_SAO
     { "SAO", test_SampleAdaptiveOffset },
 #endif

@@ -40,7 +40,9 @@ POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------------------- */
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #ifdef VVDEC_WRITE_INPUT_BITSTREAM
 #  include <fstream>
@@ -1660,6 +1662,30 @@ VVDEC_DECL void rescalePlane( const vvdecPlane&      srcPlane,
 
   const int xScale = int( ( ( uint64_t(srcPlane.width)  << SCALE_RATIO_BITS ) + ( dstPlane.width  >> 1 ) ) / dstPlane.width );
   const int yScale = int( ( ( uint64_t(srcPlane.height) << SCALE_RATIO_BITS ) + ( dstPlane.height >> 1 ) ) / dstPlane.height );
+  const Pel* src       = (const Pel*) srcPlane.ptr;
+  Pel*       dst       = (Pel*) dstPlane.ptr;
+  ptrdiff_t  srcStride = srcPlane.stride / srcPlane.bytesPerSample;
+  ptrdiff_t  dstStride = dstPlane.stride / dstPlane.bytesPerSample;
+
+  // the rescaling works on 16 bit samples only
+  std::vector<Pel> srcBuf, dstBuf;
+  if( srcPlane.bytesPerSample == 1 )
+  {
+    srcBuf.reserve( size_t( srcPlane.width ) * srcPlane.height );
+    for( uint32_t y = 0; y < srcPlane.height; y++ )
+    {
+      const uint8_t* row = srcPlane.ptr + size_t( y ) * srcPlane.stride;
+      srcBuf.insert( srcBuf.end(), row, row + srcPlane.width );
+    }
+    src       = srcBuf.data();
+    srcStride = srcPlane.width;
+  }
+  if( dstPlane.bytesPerSample == 1 )
+  {
+    dstBuf.resize( size_t( dstPlane.width ) * dstPlane.height );
+    dst       = dstBuf.data();
+    dstStride = dstPlane.width;
+  }
 
 #if ENABLE_SIMD_OPT_BUFFER
   g_pelBufOP.sampleRateConv
@@ -1668,14 +1694,14 @@ VVDEC_DECL void rescalePlane( const vvdecPlane&      srcPlane,
 #endif
     ( { xScale, yScale },
       { getComponentScaleX( compID, chromaFormatIDC ), getComponentScaleY( compID, chromaFormatIDC ) },
-      (Pel*) srcPlane.ptr,
-      srcPlane.stride / srcPlane.bytesPerSample,
+      src,
+      srcStride,
       srcPlane.width,
       srcPlane.height,
       0,
       0,
-      (Pel*) dstPlane.ptr,
-      dstPlane.stride / dstPlane.bytesPerSample,
+      dst,
+      dstStride,
       dstPlane.width,
       dstPlane.height,
       0,
@@ -1684,6 +1710,15 @@ VVDEC_DECL void rescalePlane( const vvdecPlane&      srcPlane,
       isLuma( compID ),
       isLuma( compID ) ? 1 : horCollocatedChromaFlag,
       isLuma( compID ) ? 1 : verCollocatedChromaFlag );
+
+  if( dstPlane.bytesPerSample == 1 )
+  {
+    for( uint32_t y = 0; y < dstPlane.height; y++ )
+    {
+      const Pel* row = dst + y * dstStride;
+      std::transform( row, row + dstPlane.width, dstPlane.ptr + size_t( y ) * dstPlane.stride, []( Pel p ) { return uint8_t( p ); } );
+    }
+  }
 }
 
 }   // namespace vvdec
